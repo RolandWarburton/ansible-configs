@@ -1,4 +1,4 @@
-orcaslicer_version: "2.4.2"
+orcaslicer_version: "2.5.4"
 orcaslicer_install_dir: /opt/orcaslicer
 orcaslicer_ssl_cert_file: /etc/ssl/certs/ca-certificates.crt
 orcaslicer_locale: en_US.UTF-8
