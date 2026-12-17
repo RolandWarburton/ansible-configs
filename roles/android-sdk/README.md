@@ -8,7 +8,9 @@ Includes:
 - Android command-line tools
 - `platform-tools`
 - `platforms;android-36`
+- `platforms;android-37.2`
 - `build-tools;36.0.0`
+- `build-tools;37.0.0`
 - `~/.local/bin/sdkmanager`
 - `~/.local/bin/adb`
 
