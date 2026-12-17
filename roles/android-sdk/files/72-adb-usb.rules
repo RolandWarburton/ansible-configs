@@ -1,0 +1,10 @@
+# Start the adb-usb.service user unit when an Android device with USB debugging
+# enabled is plugged in. Install to /etc/udev/rules.d/.
+#
+# ff4201 is the adb USB interface (class ff, subclass 42, protocol 01). Phones
+# only expose it while USB debugging is on, so charging alone doesn't match.
+# Device permissions are already handled by systemd's 70-uaccess.rules.
+
+ACTION!="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", \
+    ENV{ID_USB_INTERFACES}=="*:ff4201:*", \
+    TAG+="systemd", ENV{SYSTEMD_USER_WANTS}+="adb-usb.service"

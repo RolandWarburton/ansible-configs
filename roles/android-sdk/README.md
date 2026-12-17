@@ -5,6 +5,7 @@ Includes:
 
 - OpenJDK 21
 - Android device udev rules from `android-sdk-platform-tools-common`
+- `72-adb-usb.rules` and `adb-usb.service`, which run `adb-usb-debugging` from the dotfiles repo when a phone is plugged in
 - Android command-line tools
 - `platform-tools`
 - `platforms;android-36`

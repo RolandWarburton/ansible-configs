@@ -16,6 +16,36 @@
     - Trigger udev rules
     - Stop adb server
 
+- name: Get user UID
+  command: id -u {{ username }}
+  register: android_sdk_uid
+  check_mode: false # read-only, and the handler needs it in --check runs
+  changed_when: false
+
+# runs adb-usb-debugging from the dotfiles repo, started by 72-adb-usb.rules
+- name: Copy adb-usb.service to /etc/systemd/user/
+  become: true
+  copy:
+    src: "adb-usb.service"
+    dest: /etc/systemd/user/adb-usb.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload user systemd for adb-usb
+
+# starts adb-usb.service when a phone with USB debugging enabled is plugged in
+- name: Copy 72-adb-usb.rules to /etc/udev/rules.d/
+  become: true
+  copy:
+    src: "72-adb-usb.rules"
+    dest: /etc/udev/rules.d/72-adb-usb.rules
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload udev rules
+
 - name: Create Android SDK download directory
   file:
     state: directory

@@ -1,0 +1,22 @@
+# Started by 72-adb-usb.rules whenever a phone with USB debugging on is plugged
+# in. There is no [Install] section because udev starts it directly, so
+# enable/disable do nothing. Toggle it with:
+#
+#   systemctl --user mask adb-usb.service      # off
+#   systemctl --user unmask adb-usb.service    # on
+#
+# Installed to /etc/systemd/user so that masking works: systemd can't mask a
+# unit whose file is already in ~/.config/systemd/user.
+
+[Unit]
+Description=Bring a USB-connected Android device online in adb
+# Provided by the dotfiles repo; skip quietly where that isn't set up.
+ConditionFileIsExecutable=%h/.local/scripts/adb-usb-debugging
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/scripts/adb-usb-debugging --notify
+TimeoutStartSec=90
+# The adb server may be forked from here; leave it running when we finish.
+KillMode=process
