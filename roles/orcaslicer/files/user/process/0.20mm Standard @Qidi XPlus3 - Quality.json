@@ -1,0 +1,20 @@
+{
+	"brim_type": "painted",
+	"from": "User",
+	"gap_infill_speed": "175",
+	"inherits": "0.20mm Standard @Qidi XPlus3",
+	"inner_wall_speed": "210",
+	"internal_solid_infill_speed": "175",
+	"name": "0.20mm Standard @Qidi XPlus3 - Quality",
+	"outer_wall_speed": "140",
+	"print_extruder_id": [
+		"1"
+	],
+	"print_extruder_variant": [
+		"Direct Drive Standard"
+	],
+	"print_settings_id": "0.20mm Standard @Qidi XPlus3 - Quality",
+	"sparse_infill_speed": "189",
+	"top_surface_speed": "140",
+	"version": "2.4.0.6"
+}

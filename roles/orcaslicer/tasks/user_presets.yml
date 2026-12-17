@@ -1,0 +1,10 @@
+# User presets live in the role so they are rebuilt with the machine. Orca can
+# rewrite them on exit, so printers.yml's running check has to pass first.
+- name: Install OrcaSlicer user presets
+  copy:
+    src: user/
+    dest: "{{ orcaslicer_config_dir }}/user/default/"
+    owner: "{{ username }}"
+    group: "{{ username }}"
+    mode: "0664"
+    directory_mode: "0775"

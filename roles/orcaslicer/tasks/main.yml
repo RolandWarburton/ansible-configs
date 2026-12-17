@@ -58,3 +58,6 @@
 
 - name: Configure OrcaSlicer printers and filaments
   import_tasks: printers.yml
+
+- name: Install OrcaSlicer user presets
+  import_tasks: user_presets.yml
