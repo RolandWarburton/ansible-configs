@@ -34,6 +34,7 @@
       - imv
       - wob
       - clipman
+      - swaylock
       - wofi
       - mako-notifier
       - libnotify-bin
