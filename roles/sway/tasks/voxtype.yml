@@ -10,10 +10,12 @@
   apt:
     deb: "/var/cache/voxtype_{{ sway_voxtype_version }}-1_amd64.deb"
 
-- name: Install wtype
+- name: Install voxtype runtime packages
   apt:
-    name: wtype
-    state: present
+    update_cache: false
+    pkg:
+      - wtype # types the text; without it voxtype only copies to the clipboard
+      - libgtk4-layer-shell0 # on-screen waveform while recording
 
 - name: Download voxtype model
   become: true
