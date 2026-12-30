@@ -50,6 +50,10 @@
       - wireplumber
       - libspa-0.2-bluetooth
 
+- name: Install voxtype
+  import_tasks: voxtype.yml
+  when: ansible_architecture == 'x86_64'
+
 - name: Install brightnessctl on laptops
   apt:
     name: brightnessctl

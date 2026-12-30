@@ -1,0 +1,23 @@
+# Voxtype push-to-talk dictation.
+- name: Download voxtype package
+  get_url:
+    url: "https://github.com/peteonrails/voxtype/releases/download/v{{ sway_voxtype_version }}/voxtype_{{ sway_voxtype_version }}-1_amd64.deb"
+    dest: "/var/cache/voxtype_{{ sway_voxtype_version }}-1_amd64.deb"
+    checksum: "{{ sway_voxtype_checksum }}"
+    mode: "0644"
+
+- name: Install voxtype package
+  apt:
+    deb: "/var/cache/voxtype_{{ sway_voxtype_version }}-1_amd64.deb"
+
+- name: Install wtype
+  apt:
+    name: wtype
+    state: present
+
+- name: Download voxtype model
+  become: true
+  become_user: "{{ username }}"
+  command:
+    cmd: "voxtype setup --download --model {{ sway_voxtype_model }} --quiet"
+    creates: "/home/{{ username }}/.local/share/voxtype/models/ggml-{{ sway_voxtype_model }}.bin"
