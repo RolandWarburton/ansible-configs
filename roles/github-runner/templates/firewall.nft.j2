@@ -1,0 +1,21 @@
+#!/usr/sbin/nft -f
+# Lets {{ github_runner_user }} reach the internet, but not the home network, Tailscale or this machine's own
+# services. Only its own traffic is looked at. The first two lines make it safe to load again.
+table inet {{ github_runner_firewall_table }}
+delete table inet {{ github_runner_firewall_table }}
+table inet {{ github_runner_firewall_table }} {
+	chain output {
+		type filter hook output priority filter; policy accept;
+		meta skuid { {{ github_runner_uid.stdout }}{% for start, count in github_runner_subuids.stdout | regex_findall('(\d+) (\d+)$', multiline=true) %}, {{ start }}-{{ start | int + count | int - 1 }}{% endfor %} } jump runner
+	}
+	chain runner {
+		ct state established,related accept
+		meta l4proto { tcp, udp } th dport 53 accept
+		# build tools talk to their own helpers here: Kotlin's starts at 17001
+		oif "lo" ip daddr 127.0.0.0/8 meta l4proto { tcp, udp } th dport >= 17001 accept
+		oif "lo" ip6 daddr ::1 meta l4proto { tcp, udp } th dport >= 17001 accept
+		# devices at home have public IPv6 addresses too, so there is none of it
+		meta nfproto ipv6 reject with icmpx admin-prohibited
+		ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 198.18.0.0/15, 224.0.0.0/3 } reject with icmpx admin-prohibited
+	}
+}

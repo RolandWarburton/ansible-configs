@@ -1,0 +1,109 @@
+- name: Get the account's UID
+  command: id -u {{ github_runner_user }}
+  register: github_runner_uid
+  changed_when: false
+
+# containers, and anything else it starts in a user namespace, can use these too
+- name: Get its extra UIDs
+  command: getsubids {{ github_runner_user }}
+  register: github_runner_subuids
+  changed_when: false
+
+- name: Create the directory for its network rules
+  become: true
+  file:
+    path: "{{ github_runner_firewall_rules | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Write its network rules
+  become: true
+  template:
+    src: firewall.nft.j2
+    dest: "{{ github_runner_firewall_rules }}"
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/nft -c -f %s
+  register: github_runner_rules
+
+- name: Write the service that loads them
+  become: true
+  template:
+    src: firewall.service.j2
+    dest: "/etc/systemd/system/{{ github_runner_firewall }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Load them, now and at boot
+  become: true
+  systemd:
+    name: "{{ github_runner_firewall }}"
+    daemon_reload: true
+    enabled: true
+    state: "{{ github_runner_rules.changed | ternary('reloaded', 'started') }}"
+
+- name: Create the directory for its session's settings
+  become: true
+  file:
+    path: "/etc/systemd/system/user@{{ github_runner_uid.stdout }}.service.d"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Never start its session, or the Docker in it, without the rules
+  become: true
+  template:
+    src: needs-firewall.conf.j2
+    dest: "/etc/systemd/system/user@{{ github_runner_uid.stdout }}.service.d/{{ github_runner_firewall }}.conf"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Look for Tailscale
+  stat:
+    path: /run/tailscale
+  register: github_runner_tailscale
+
+# it connects to other machines for any account that asks, as root, so the rules can't see that
+- name: Keep Tailscale to one account
+  when: github_runner_tailscale.stat.exists
+  block:
+    - name: Create the directory for Tailscale's settings
+      become: true
+      file:
+        path: /etc/systemd/system/tailscaled.service.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Close Tailscale to others whenever it starts
+      become: true
+      template:
+        src: tailscale.conf.j2
+        dest: "/etc/systemd/system/tailscaled.service.d/{{ github_runner_firewall }}.conf"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Close Tailscale to others now
+      become: true
+      command: setfacl -m o::-,u:{{ github_runner_tailscale_user }}:rx /run/tailscale
+      changed_when: false
+
+- name: Try this machine and Tailscale from the runner's account
+  become: true
+  become_user: "{{ github_runner_user }}"
+  shell:
+    cmd: >-
+      ! timeout 5 bash -c 'exec 3<>/dev/tcp/{{ ansible_facts.default_ipv4.address }}/22'
+      && ! ls /run/tailscale/tailscaled.sock
+      && curl -q -sS --max-time 20 -o /dev/null https://api.github.com
+    executable: /bin/bash
+    chdir: /
+  changed_when: false

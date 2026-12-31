@@ -1,0 +1,34 @@
+- name: Keep its services running without a login
+  become: true
+  command:
+    cmd: loginctl enable-linger {{ github_runner_user }}
+    creates: "/var/lib/systemd/linger/{{ github_runner_user }}"
+
+- name: Wait for its session
+  become: true
+  wait_for:
+    path: "/run/user/{{ github_runner_uid.stdout }}/bus"
+    timeout: 30
+
+- name: Set up rootless Docker
+  become: true
+  become_user: "{{ github_runner_user }}"
+  command:
+    cmd: dockerd-rootless-setuptool.sh install
+    chdir: "{{ github_runner_home }}"
+    creates: "{{ github_runner_home }}/.config/systemd/user/docker.service"
+  environment: &github_runner_session
+    HOME: "{{ github_runner_home }}"
+    XDG_RUNTIME_DIR: "/run/user/{{ github_runner_uid.stdout }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ github_runner_uid.stdout }}/bus"
+    PATH: /usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+
+- name: Start rootless Docker
+  become: true
+  become_user: "{{ github_runner_user }}"
+  systemd:
+    name: docker.service
+    scope: user
+    enabled: true
+    state: started
+  environment: *github_runner_session

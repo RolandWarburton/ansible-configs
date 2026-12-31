@@ -1,0 +1,73 @@
+# 1. Account: no password, no admin rights, a private home.
+# 2. Network: the internet only, not the home network.
+# 3. Docker: its own rootless one, apart from the system's.
+# 4. Tools: Go and the Android SDK, in its home.
+# 5. Runner: one for the repository, run as a service. Others already there are left alone.
+
+- name: Look up where Docker comes from
+  command: apt-cache policy docker-ce
+  environment:
+    LC_ALL: C
+  register: github_runner_docker_policy
+  check_mode: false # read-only, and the next task needs it in --check runs
+  changed_when: false
+
+# Debian's own docker.io can't be installed alongside Docker's packages
+- name: Need Docker installed from Docker's repository
+  assert:
+    that:
+      - github_runner_docker_policy.stdout is search('Installed. \d')
+      - "'https://download.docker.com/' in github_runner_docker_policy.stdout"
+    fail_msg: Install docker-ce from download.docker.com first.
+    quiet: true
+
+- name: Create the runner's account
+  become: true
+  user:
+    name: "{{ github_runner_user }}"
+    comment: "{{ github_runner_comment }}"
+    shell: /bin/bash
+    password_lock: true
+
+- name: Make its home private
+  become: true
+  file:
+    path: "{{ github_runner_home }}"
+    state: directory
+    owner: "{{ github_runner_user }}"
+    group: "{{ github_runner_user }}"
+    mode: "0700"
+
+- name: Install packages
+  become: true
+  apt:
+    name:
+      - acl
+      - curl
+      - dbus-user-session
+      - docker-ce-rootless-extras
+      - git
+      - iptables
+      - libicu76
+      - nftables
+      - openjdk-21-jdk
+      - slirp4netns
+      - uidmap
+      - unzip
+    state: present
+
+# the account doesn't exist yet in a first --check run
+- name: Set up what the account runs
+  when: not ansible_check_mode
+  block:
+    - name: Import network tasks
+      import_tasks: network.yml
+
+    - name: Import Docker tasks
+      import_tasks: docker.yml
+
+    - name: Import tools tasks
+      import_tasks: tools.yml
+
+    - name: Import runner tasks
+      import_tasks: runner.yml

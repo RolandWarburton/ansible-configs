@@ -1,0 +1,43 @@
+# Removes one repository's runner. Afterwards remove it in the repository's settings on GitHub too.
+
+- name: See whether its service is installed
+  become: true
+  stat:
+    path: "{{ github_runner_dir }}/.service"
+  register: github_runner_service_file
+
+- name: Read its service's name
+  become: true
+  slurp:
+    src: "{{ github_runner_dir }}/.service"
+  register: github_runner_service
+  when: github_runner_service_file.stat.exists
+
+- name: Remove its service
+  become: true
+  shell:
+    cmd: ./svc.sh stop && ./svc.sh uninstall
+    chdir: "{{ github_runner_dir }}"
+  changed_when: true
+  when:
+    - github_runner_service_file.stat.exists
+    - not ansible_check_mode
+
+- name: Remove its service's settings
+  become: true
+  file:
+    path: "/etc/systemd/system/{{ github_runner_service.content | b64decode | trim }}.d"
+    state: absent
+  when: github_runner_service_file.stat.exists
+
+- name: Remove its directory
+  become: true
+  file:
+    path: "{{ github_runner_dir }}"
+    state: absent
+
+- name: Remove its check
+  become: true
+  file:
+    path: "{{ github_runner_check }}"
+    state: absent

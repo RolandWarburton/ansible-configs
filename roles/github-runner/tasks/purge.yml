@@ -1,0 +1,104 @@
+# Removes the account and every runner in it. Afterwards remove them in each repository's settings
+# on GitHub too.
+
+- name: Find the runners' services
+  become: true
+  find:
+    paths: "{{ github_runner_all_dir }}"
+    patterns: .service
+    hidden: true
+    recurse: true
+    depth: 2
+  register: github_runner_service_files
+
+- name: Read the services' names
+  become: true
+  slurp:
+    src: "{{ item.path }}"
+  loop: "{{ github_runner_service_files.files }}"
+  loop_control:
+    label: "{{ item.path | dirname | basename }}"
+  register: github_runner_services
+
+- name: Look up its UID
+  set_fact:
+    github_runner_old_uid: "{{ (ansible_facts.getent_passwd[github_runner_user] or ['', ''])[1] }}"
+
+- name: Remove their services
+  become: true
+  shell:
+    cmd: ./svc.sh stop && ./svc.sh uninstall
+    chdir: "{{ item.path | dirname }}"
+  loop: "{{ github_runner_service_files.files }}"
+  loop_control:
+    label: "{{ item.path | dirname | basename }}"
+  changed_when: true
+  when: not ansible_check_mode
+
+- name: Stop its session, and the Docker in it
+  become: true
+  shell:
+    cmd: loginctl disable-linger {{ github_runner_user }}; loginctl terminate-user {{ github_runner_user }} || true
+    removes: "/var/lib/systemd/linger/{{ github_runner_user }}"
+
+- name: Wait for it to end
+  become: true
+  command: pgrep -u {{ github_runner_user }}
+  register: github_runner_processes
+  until: github_runner_processes.rc != 0
+  retries: 15
+  delay: 2
+  changed_when: false
+  failed_when: false
+  when: not ansible_check_mode
+
+- name: Remove the account and its home
+  become: true
+  user:
+    name: "{{ github_runner_user }}"
+    state: absent
+    remove: true
+
+- name: Remove the checks
+  become: true
+  file:
+    path: "{{ github_runner_checks_dir }}"
+    state: absent
+
+- name: See whether it has network rules
+  stat:
+    path: "/etc/systemd/system/{{ github_runner_firewall }}.service"
+  register: github_runner_firewall_unit
+
+- name: Unload its network rules
+  become: true
+  systemd:
+    name: "{{ github_runner_firewall }}"
+    enabled: false
+    state: stopped
+  when: github_runner_firewall_unit.stat.exists
+
+- name: Remove the files for them
+  become: true
+  file:
+    path: "{{ item }}"
+    state: absent
+  loop: >-
+    {{ [github_runner_firewall_rules,
+        '/etc/systemd/system/' ~ github_runner_firewall ~ '.service',
+        '/etc/systemd/system/tailscaled.service.d/' ~ github_runner_firewall ~ '.conf']
+       + ([] if github_runner_old_uid == '' else ['/etc/systemd/system/user@' ~ github_runner_old_uid ~ '.service.d']) }}
+
+- name: Remove the settings of the runners' services
+  become: true
+  file:
+    path: "/etc/systemd/system/{{ item.content | b64decode | trim }}.d"
+    state: absent
+  loop: "{{ github_runner_services.results }}"
+  loop_control:
+    label: "{{ item.content | b64decode | trim }}"
+
+- name: Reload systemd
+  become: true
+  systemd:
+    daemon_reload: true

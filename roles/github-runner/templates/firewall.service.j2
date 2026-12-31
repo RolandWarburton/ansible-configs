@@ -1,0 +1,12 @@
+[Unit]
+Description=Network rules for the GitHub runner's account {{ github_runner_user }}
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f {{ github_runner_firewall_rules }}
+ExecReload=/usr/sbin/nft -f {{ github_runner_firewall_rules }}
+ExecStop=/usr/sbin/nft delete table inet {{ github_runner_firewall_table }}
+
+[Install]
+WantedBy=multi-user.target

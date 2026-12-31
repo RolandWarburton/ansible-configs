@@ -1,0 +1,43 @@
+# See roles/github-runner/README.md
+- name: Ask about the runner
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_prompt:
+    - name: target
+      prompt: Machine to set up
+      default: localhost
+      private: false
+    - name: user
+      prompt: Account to create for the runner
+      default: ghrunner
+      private: false
+    - name: runner_name
+      prompt: Name to show on GitHub
+      default: runner
+      private: false
+    - name: repo
+      prompt: Repository (owner/name)
+      private: false
+    - name: token
+      prompt: Registration token (empty if this repository has a runner here already)
+      private: true
+  tasks:
+    - name: Remember the answers
+      add_host:
+        name: "{{ target }}"
+        groups: github_runner
+        ansible_connection: "{{ 'local' if target == 'localhost' else 'ssh' }}"
+        github_runner_user: "{{ user }}"
+        github_runner_name: "{{ runner_name }}"
+        github_runner_repo: "{{ repo }}"
+        github_runner_token: "{{ token }}"
+      no_log: true
+      changed_when: false
+
+- name: Set up the GitHub runner
+  hosts: github_runner
+  vars:
+    ansible_pipelining: true # to become the runner's account from one that isn't root
+  roles:
+    - ./roles/github-runner

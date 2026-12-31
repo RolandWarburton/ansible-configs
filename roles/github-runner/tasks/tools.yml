@@ -1,0 +1,67 @@
+- name: Create tool directories
+  become: true
+  file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ github_runner_user }}"
+    group: "{{ github_runner_user }}"
+    mode: "0755"
+  loop:
+    - "{{ github_runner_home }}/.local"
+    - "{{ github_runner_golang_dir }}"
+    - "{{ github_runner_android_sdk_dir }}"
+    - "{{ github_runner_home }}/.cache"
+    - "{{ github_runner_home }}/.cache/setup"
+
+- name: Download Go
+  become: true
+  get_url:
+    url: "https://dl.google.com/go/go{{ github_runner_golang_version }}.linux-amd64.tar.gz"
+    checksum: "sha256:https://dl.google.com/go/go{{ github_runner_golang_version }}.linux-amd64.tar.gz.sha256"
+    dest: "{{ github_runner_home }}/.cache/setup/go{{ github_runner_golang_version }}.tar.gz"
+    owner: "{{ github_runner_user }}"
+    group: "{{ github_runner_user }}"
+    mode: "0644"
+
+- name: Install Go
+  become: true
+  unarchive:
+    src: "{{ github_runner_home }}/.cache/setup/go{{ github_runner_golang_version }}.tar.gz"
+    remote_src: true
+    extra_opts: "--strip-components=1"
+    dest: "{{ github_runner_golang_dir }}"
+    owner: "{{ github_runner_user }}"
+    group: "{{ github_runner_user }}"
+    creates: "{{ github_runner_golang_dir }}/bin/go"
+
+- name: Download the Android command-line tools
+  become: true
+  get_url:
+    url: "https://dl.google.com/android/repository/commandlinetools-linux-{{ github_runner_android_tools_version }}_latest.zip"
+    dest: "{{ github_runner_home }}/.cache/setup/android-tools-{{ github_runner_android_tools_version }}.zip"
+    owner: "{{ github_runner_user }}"
+    group: "{{ github_runner_user }}"
+    mode: "0644"
+
+- name: Install the Android command-line tools
+  become: true
+  unarchive:
+    src: "{{ github_runner_home }}/.cache/setup/android-tools-{{ github_runner_android_tools_version }}.zip"
+    remote_src: true
+    dest: "{{ github_runner_home }}/.cache/setup"
+    owner: "{{ github_runner_user }}"
+    group: "{{ github_runner_user }}"
+    creates: "{{ github_runner_home }}/.cache/setup/cmdline-tools/bin/sdkmanager"
+
+- name: Install Android SDK packages
+  become: true
+  become_user: "{{ github_runner_user }}"
+  shell:
+    cmd: >-
+      yes |
+      {{ github_runner_home }}/.cache/setup/cmdline-tools/bin/sdkmanager
+      --sdk_root={{ github_runner_android_sdk_dir }}
+      "{{ item.package }}"
+    chdir: "{{ github_runner_home }}"
+    creates: "{{ github_runner_android_sdk_dir }}/{{ item.creates }}"
+  loop: "{{ github_runner_android_packages }}"

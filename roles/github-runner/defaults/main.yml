@@ -1,0 +1,42 @@
+# present: set up the account and a runner for the repository
+# absent: remove the repository's runner, and keep the rest
+# purged: remove the account and all its runners
+github_runner_state: present
+github_runner_user: ghrunner
+github_runner_comment: GitHub runner # how the role knows an account is its own
+github_runner_home: "/home/{{ github_runner_user }}"
+# each repository has a runner of its own, as GitHub can't share one on a personal account
+github_runner_all_dir: "{{ github_runner_home }}/runners"
+github_runner_dir: "{{ github_runner_all_dir }}/{{ github_runner_repo | lower | replace('/', '_') }}"
+
+# asked for by playbooks/setup-github-runner.yml
+github_runner_repo: "" # owner/name
+github_runner_name: "{{ ansible_facts.hostname }}"
+github_runner_token: "" # only needed to register, and valid for an hour
+
+# https://github.com/actions/runner/releases, it updates itself after this
+github_runner_version: "2.339.1"
+github_runner_checksum: "sha256:54f810059f43463d2caf9d57fec2fc04fab8f57fd207c6d77be57ff7f07ba11f"
+
+# owned by root, so that a job can't change the check
+github_runner_checks_dir: "/usr/local/lib/github-runner/{{ github_runner_user }}"
+github_runner_check: "{{ github_runner_checks_dir }}/{{ github_runner_dir | basename }}.sh"
+
+# lets jobs reach the internet, but not the home network, Tailscale or this machine's own services
+github_runner_firewall: "github-runner-firewall-{{ github_runner_user }}"
+github_runner_firewall_table: "github_runner_{{ github_runner_user | replace('-', '_') }}"
+github_runner_firewall_rules: "/etc/github-runner/{{ github_runner_user }}.nft"
+github_runner_tailscale_user: "{{ ansible_facts.user_id }}" # the one account besides root that keeps it
+
+github_runner_golang_version: "1.26.12"
+github_runner_golang_dir: "{{ github_runner_home }}/.local/go-{{ github_runner_golang_version }}"
+
+github_runner_android_sdk_dir: "{{ github_runner_home }}/.android-sdk"
+github_runner_android_tools_version: "17093898" # 24.0
+github_runner_android_packages:
+  - package: platforms;android-37.2
+    creates: platforms/android-37.2/android.jar
+  - package: build-tools;36.0.0
+    creates: build-tools/36.0.0/aapt
+  - package: build-tools;37.0.0
+    creates: build-tools/37.0.0/aapt

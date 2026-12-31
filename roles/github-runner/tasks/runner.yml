@@ -1,0 +1,131 @@
+- name: Create the runner's directory
+  become: true
+  file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ github_runner_user }}"
+    group: "{{ github_runner_user }}"
+    mode: "0700"
+  loop:
+    - "{{ github_runner_all_dir }}"
+    - "{{ github_runner_dir }}"
+
+- name: Download the runner
+  become: true
+  get_url:
+    url: "https://github.com/actions/runner/releases/download/v{{ github_runner_version }}/actions-runner-linux-x64-{{ github_runner_version }}.tar.gz"
+    checksum: "{{ github_runner_checksum }}"
+    dest: "{{ github_runner_home }}/.cache/setup/actions-runner-{{ github_runner_version }}.tar.gz"
+    owner: "{{ github_runner_user }}"
+    group: "{{ github_runner_user }}"
+    mode: "0644"
+
+- name: Unpack the runner
+  become: true
+  unarchive:
+    src: "{{ github_runner_home }}/.cache/setup/actions-runner-{{ github_runner_version }}.tar.gz"
+    remote_src: true
+    dest: "{{ github_runner_dir }}"
+    owner: "{{ github_runner_user }}"
+    group: "{{ github_runner_user }}"
+    creates: "{{ github_runner_dir }}/config.sh"
+
+- name: Create the directory for its check
+  become: true
+  file:
+    path: "{{ github_runner_checks_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the check that runs before every job
+  become: true
+  template:
+    src: check-private.sh.j2
+    dest: "{{ github_runner_check }}"
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Set what its jobs see
+  become: true
+  template:
+    src: env.j2
+    dest: "{{ github_runner_dir }}/.env"
+    owner: "{{ github_runner_user }}"
+    group: "{{ github_runner_user }}"
+    mode: "0600"
+  register: github_runner_env
+
+- name: See whether it is registered
+  become: true
+  stat:
+    path: "{{ github_runner_dir }}/.runner"
+  register: github_runner_registered
+
+- name: Need a token to register
+  assert:
+    that: github_runner_token | length > 0
+    fail_msg: This repository has no runner here yet, so give a new token (see the README).
+    quiet: true
+  when: not github_runner_registered.stat.exists
+
+- name: Register with GitHub
+  become: true
+  become_user: "{{ github_runner_user }}"
+  command:
+    argv:
+      - ./config.sh
+      - --unattended
+      - --replace
+      - --url
+      - "https://github.com/{{ github_runner_repo }}"
+      - --name
+      - "{{ github_runner_name }}"
+    chdir: "{{ github_runner_dir }}"
+    creates: "{{ github_runner_dir }}/.runner"
+  environment:
+    HOME: "{{ github_runner_home }}"
+    # config.sh reads its options from here too, so the token isn't in the process list
+    ACTIONS_RUNNER_INPUT_TOKEN: "{{ github_runner_token }}"
+  no_log: true
+
+- name: Install its service
+  become: true
+  command:
+    cmd: ./svc.sh install {{ github_runner_user }}
+    chdir: "{{ github_runner_dir }}"
+    creates: "{{ github_runner_dir }}/.service"
+
+- name: Read its service's name
+  become: true
+  slurp:
+    src: "{{ github_runner_dir }}/.service"
+  register: github_runner_service
+
+- name: Create the directory for its service's settings
+  become: true
+  file:
+    path: "/etc/systemd/system/{{ github_runner_service.content | b64decode | trim }}.d"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Never start it without the network rules
+  become: true
+  template:
+    src: needs-firewall.conf.j2
+    dest: "/etc/systemd/system/{{ github_runner_service.content | b64decode | trim }}.d/firewall.conf"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Start its service
+  become: true
+  systemd:
+    name: "{{ github_runner_service.content | b64decode | trim }}"
+    daemon_reload: true
+    enabled: true
+    state: "{{ github_runner_env.changed | ternary('restarted', 'started') }}"

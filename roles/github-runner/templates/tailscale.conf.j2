@@ -1,0 +1,4 @@
+# Tailscale connects to other machines for any account that asks. Only root and one account may.
+# The leading "-" lets Tailscale start even if this fails.
+[Service]
+ExecStartPost=-/usr/bin/setfacl -m o::-,u:{{ github_runner_tailscale_user }}:rx /run/tailscale

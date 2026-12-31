@@ -1,0 +1,58 @@
+- name: Need a known state
+  assert:
+    that: github_runner_state in ['present', 'absent', 'purged']
+    fail_msg: github_runner_state is present, absent or purged.
+    quiet: true
+
+- name: Look up the account
+  getent:
+    database: passwd
+    key: "{{ github_runner_user }}"
+    fail_key: false
+
+# this role locks the account's password, and purging deletes its home
+- name: Refuse an account this role didn't create
+  assert:
+    that:
+      - github_runner_user is match('^[a-z][a-z0-9-]*$')
+      - github_runner_entry is none or
+        (github_runner_entry[3] == github_runner_comment and github_runner_entry[4] == github_runner_home)
+    fail_msg: "{{ github_runner_user }} isn't an account made by this role, so it won't be touched."
+    quiet: true
+  vars:
+    github_runner_entry: "{{ ansible_facts.getent_passwd[github_runner_user] }}"
+
+- name: Need a repository
+  assert:
+    that: github_runner_repo is match('^[\w-]+/[\w.-]+$')
+    fail_msg: Give the repository as owner/name.
+    quiet: true
+  when: github_runner_state != 'purged'
+
+# without signing in, GitHub shows a public repository and answers 404 for a private one
+- name: Ask GitHub whether strangers can see the repository
+  uri:
+    url: "https://api.github.com/repos/{{ github_runner_repo }}"
+    status_code: [200, 404]
+  register: github_runner_visibility
+  check_mode: false # read-only, and the next task needs it in --check runs
+  when: github_runner_state == 'present'
+
+- name: Refuse a public repository
+  assert:
+    that: github_runner_visibility.status == 404
+    fail_msg: This repository is public, so strangers could try to run code on this machine.
+    quiet: true
+  when: github_runner_state == 'present'
+
+- name: Import runner install tasks
+  import_tasks: install.yml
+  when: github_runner_state == 'present'
+
+- name: Import runner uninstall tasks
+  import_tasks: uninstall.yml
+  when: github_runner_state == 'absent'
+
+- name: Import account removal tasks
+  import_tasks: purge.yml
+  when: github_runner_state == 'purged'

@@ -1,0 +1,41 @@
+#!/bin/bash
+# Runs before every job of {{ github_runner_repo }}, and ends the job unless the repository is private.
+# Failing isn't enough: steps marked "if: always()" would still run. So the job's process is killed
+# however this script ends, unless GitHub gave the one answer that means private. If the repository is
+# public, the runner's service is stopped too.
+set +e # the runner starts this with -e, but nothing here may end it early
+PATH=/usr/bin:/bin
+
+parent() { awk '/^PPid:/ { print $2 }' "/proc/$1/status"; }
+
+worker=$PPID
+trap 'kill -KILL "$worker"' EXIT
+pid=$PPID
+while [ "${pid:-0}" -gt 1 ]; do
+  if [[ $(readlink "/proc/$pid/exe") == */Runner.Worker* ]]; then worker=$pid; break; fi
+  pid=$(parent "$pid")
+done
+
+repo='{{ github_runner_repo }}'
+status=$(curl -q -sL --max-time 20 -o /dev/null -w '%{http_code}' "https://api.github.com/repos/$repo")
+
+# without signing in, GitHub shows a public repository and answers 404 for a private one
+if [ "$status" = 200 ]; then
+  reason="$repo is public. Job refused and runner stopped."
+elif [ "$status" != 404 ]; then
+  reason="Can't tell whether $repo is private (answer: $status). Job refused."
+elif [ "${GITHUB_REPOSITORY,,}" != "${repo,,}" ]; then
+  reason="This job is from another repository than $repo, or it was renamed. Job refused."
+else
+  trap - EXIT
+  exit 0
+fi
+
+echo "$reason"
+logger -t github-runner "$reason"
+sleep 3 # time for the message to reach the job's log
+
+if [ "$status" = 200 ]; then
+  kill -TERM "$(parent "$(parent "$worker")")" # the job's process < the runner < what keeps it running
+fi
+exit 1
