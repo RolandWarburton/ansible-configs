@@ -10,11 +10,11 @@
     # - ./roles/neovim
     # - ./roles/lf
     # - ./roles/lua
-    # - ./roles/golang
+    - ./roles/golang
     # - ./roles/node
     # - ./roles/deno
     # - ./roles/d2
-    - ./roles/typst
+    # - ./roles/typst
     # - ./roles/ntfy-common
     # - ./roles/ntfy-cli
     # - ./roles/ntfy-listener
